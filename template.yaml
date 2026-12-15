@@ -1,36 +1,55 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  1215 (2026-12-15) lab: sandbox VPC with subnets in three AZs (eu-north-1a/b/c),
-  internet gateway + public route table, SSH security group, and an EC2
-  Auto Scaling group spanning the three subnets (one instance per AZ at
-  defaults). Region target eu-north-1 — standalone exercise artifact,
-  deliberately not bound to the sandbox account's us-east-1-only SCP.
+  1215 (2026-12-15) lab: VPC 10.20.0.0/16 with public AND private subnets in
+  three AZs (eu-north-1a/b/c) — 3 public (10.20.0/1/2.0/24) + 3 private
+  (10.20.32/33/34.0/24), IGW + public routes, single NAT gateway for egress
+  from the private subnets, SSH security group, and an EC2 Auto Scaling group
+  on the public subnets (one instance per AZ at defaults). Region target
+  eu-north-1 — standalone exercise artifact, deliberately not bound to the
+  sandbox account's us-east-1-only SCP.
 
 Parameters:
   NamePrefix:
     Type: String
     Default: sandbox
-    Description: Name tag prefix -> ${NamePrefix}-vpc/-subnet-{a,b,c}/-igw/-rtb/-sg/-asg/-ec2
+    Description: Name tag prefix -> ${NamePrefix}-vpc/-subnet-(public|private)-{a,b,c}/-igw/-rtb-*/-natgw/-sg/-asg/-ec2
   VpcCidr:
     Type: String
-    Default: 10.0.0.0/16
+    Default: 10.20.0.0/16
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   ZoneBase:
     Type: String
     Default: eu-north-1
     Description: Region part of the AZ names; subnets land in ${ZoneBase}a/b/c
-  SubnetCidr1:
+  PublicSubnetCidr1:
     Type: String
-    Default: 10.0.1.0/24
+    Default: 10.20.0.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
-  SubnetCidr2:
+  PublicSubnetCidr2:
     Type: String
-    Default: 10.0.2.0/24
+    Default: 10.20.1.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
-  SubnetCidr3:
+  PublicSubnetCidr3:
     Type: String
-    Default: 10.0.3.0/24
+    Default: 10.20.2.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  PrivateSubnetCidr1:
+    Type: String
+    Default: 10.20.32.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  PrivateSubnetCidr2:
+    Type: String
+    Default: 10.20.33.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  PrivateSubnetCidr3:
+    Type: String
+    Default: 10.20.34.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  AddNatGateway:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: 'true = one NAT gateway in the first public subnet for private-subnet egress (billable when deployed)'
   SshCidr:
     Type: String
     Default: 0.0.0.0/0
@@ -60,6 +79,7 @@ Parameters:
 
 Conditions:
   HasKeyName: !Not [!Equals [!Ref KeyName, '']]
+  HasNatGateway: !Equals [!Ref AddNatGateway, 'true']
 
 Resources:
   Vpc:
@@ -72,39 +92,72 @@ Resources:
         - Key: Name
           Value: !Sub '${NamePrefix}-vpc'
 
-  SubnetA:
+  ############## public subnets ##############
+  SubnetPublicA:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Vpc
-      CidrBlock: !Ref SubnetCidr1
+      CidrBlock: !Ref PublicSubnetCidr1
       AvailabilityZone: !Sub '${ZoneBase}a'
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: !Sub '${NamePrefix}-subnet-a'
+          Value: !Sub '${NamePrefix}-subnet-public-a'
 
-  SubnetB:
+  SubnetPublicB:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Vpc
-      CidrBlock: !Ref SubnetCidr2
+      CidrBlock: !Ref PublicSubnetCidr2
       AvailabilityZone: !Sub '${ZoneBase}b'
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: !Sub '${NamePrefix}-subnet-b'
+          Value: !Sub '${NamePrefix}-subnet-public-b'
 
-  SubnetC:
+  SubnetPublicC:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Vpc
-      CidrBlock: !Ref SubnetCidr3
+      CidrBlock: !Ref PublicSubnetCidr3
       AvailabilityZone: !Sub '${ZoneBase}c'
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: !Sub '${NamePrefix}-subnet-c'
+          Value: !Sub '${NamePrefix}-subnet-public-c'
 
+  ############## private subnets ##############
+  SubnetPrivateA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnetCidr1
+      AvailabilityZone: !Sub '${ZoneBase}a'
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-private-a'
+
+  SubnetPrivateB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnetCidr2
+      AvailabilityZone: !Sub '${ZoneBase}b'
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-private-b'
+
+  SubnetPrivateC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnetCidr3
+      AvailabilityZone: !Sub '${ZoneBase}c'
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-private-c'
+
+  ############## internet path ##############
   InternetGateway:
     Type: AWS::EC2::InternetGateway
     Properties:
@@ -124,7 +177,7 @@ Resources:
       VpcId: !Ref Vpc
       Tags:
         - Key: Name
-          Value: !Sub '${NamePrefix}-rtb'
+          Value: !Sub '${NamePrefix}-rtb-public'
 
   PublicRoute:
     Type: AWS::EC2::Route
@@ -134,24 +187,118 @@ Resources:
       DestinationCidrBlock: 0.0.0.0/0
       GatewayId: !Ref InternetGateway
 
-  SubnetARouteAssociation:
+  SubnetPublicARouteAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
-      SubnetId: !Ref SubnetA
+      SubnetId: !Ref SubnetPublicA
       RouteTableId: !Ref PublicRouteTable
 
-  SubnetBRouteAssociation:
+  SubnetPublicBRouteAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
-      SubnetId: !Ref SubnetB
+      SubnetId: !Ref SubnetPublicB
       RouteTableId: !Ref PublicRouteTable
 
-  SubnetCRouteAssociation:
+  SubnetPublicCRouteAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
-      SubnetId: !Ref SubnetC
+      SubnetId: !Ref SubnetPublicC
       RouteTableId: !Ref PublicRouteTable
 
+  ############## private-path egress: one NAT gateway in public AZ-a ##############
+  NatElasticIp:
+    Type: AWS::EC2::EIP
+    Condition: HasNatGateway
+    DependsOn: VpcGatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-natgw-eip'
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Condition: HasNatGateway
+    DependsOn:
+      - VpcGatewayAttachment
+      - NatElasticIp
+    Properties:
+      SubnetId: !Ref SubnetPublicA
+      AllocationId: !GetAtt NatElasticIp.AllocationId
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-natgw'
+
+  PrivateRouteTableA:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-rtb-private-a'
+
+  PrivateRouteTableB:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-rtb-private-b'
+
+  PrivateRouteTableC:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-rtb-private-c'
+
+  PrivateRouteA:
+    Type: AWS::EC2::Route
+    Condition: HasNatGateway
+    DependsOn: NatGateway
+    Properties:
+      RouteTableId: !Ref PrivateRouteTableA
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateRouteB:
+    Type: AWS::EC2::Route
+    Condition: HasNatGateway
+    DependsOn: NatGateway
+    Properties:
+      RouteTableId: !Ref PrivateRouteTableB
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateRouteC:
+    Type: AWS::EC2::Route
+    Condition: HasNatGateway
+    DependsOn: NatGateway
+    Properties:
+      RouteTableId: !Ref PrivateRouteTableC
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  SubnetPrivateARouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPrivateA
+      RouteTableId: !Ref PrivateRouteTableA
+
+  SubnetPrivateBRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPrivateB
+      RouteTableId: !Ref PrivateRouteTableB
+
+  SubnetPrivateCRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPrivateC
+      RouteTableId: !Ref PrivateRouteTableC
+
+  ############## security + compute (public subnets) ##############
   SshSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -197,9 +344,9 @@ Resources:
       HealthCheckType: EC2
       HealthCheckGracePeriod: 300
       VPCZoneIdentifier:
-        - !Ref SubnetA
-        - !Ref SubnetB
-        - !Ref SubnetC
+        - !Ref SubnetPublicA
+        - !Ref SubnetPublicB
+        - !Ref SubnetPublicC
       LaunchTemplate:
         LaunchTemplateId: !Ref LaunchTemplate
         Version: !GetAtt LaunchTemplate.LatestVersionNumber
@@ -210,15 +357,26 @@ Resources:
 
 Outputs:
   VpcId:
-    Description: The sandbox VPC (all three subnets live here)
+    Description: The sandbox VPC (all six subnets live here)
     Value: !Ref Vpc
-  SubnetIds:
-    Description: The three subnets, comma-separated in a/b/c order
-    Value: !Join [',', [!Ref SubnetA, !Ref SubnetB, !Ref SubnetC]]
+  PublicSubnetIds:
+    Description: The three public subnets, comma-separated in a/b/c order
+    Value: !Join [',', [!Ref SubnetPublicA, !Ref SubnetPublicB, !Ref SubnetPublicC]]
+  PrivateSubnetIds:
+    Description: The three private subnets, comma-separated in a/b/c order
+    Value: !Join [',', [!Ref SubnetPrivateA, !Ref SubnetPrivateB, !Ref SubnetPrivateC]]
   InternetGatewayId:
     Value: !Ref InternetGateway
-  RouteTableId:
+  PublicRouteTableId:
     Value: !Ref PublicRouteTable
+  PrivateRouteTableIds:
+    Description: The three private route tables, comma-separated in a/b/c order
+    Value: !Join [',', [!Ref PrivateRouteTableA, !Ref PrivateRouteTableB, !Ref PrivateRouteTableC]]
+  NatGatewayId:
+    Description: Empty when AddNatGateway=false
+    Value: !If [HasNatGateway, !Ref NatGateway, '']
+  ElasticIpAllocationId:
+    Value: !If [HasNatGateway, !GetAtt NatElasticIp.AllocationId, '']
   SshSecurityGroupId:
     Value: !Ref SshSecurityGroup
   LaunchTemplateId:
