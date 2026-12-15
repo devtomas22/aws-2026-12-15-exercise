@@ -14,36 +14,17 @@ Med hjälp av olika regler kring autoskalning kan man undvika att använda appli
 
 ## Val av CIDR-block inom VPC:ets subnät
 
-I AWS-dokumentationen (https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html#subnet-basics) listas fem olika typer av subnät:
-
-- Publikt subnät
-- Privat subnät
-- VPN-only subnät
-- Isolerat subnät
-- EVS subnät
-
-Här tog jag ett beslut att segmentera VPC:et 10.20.0.0/16 i åtta block (dock inte som riktiga subnät, utan som adressplanens delar per subnettyp):
-
-- 10.20.0.0/20   Publika subnät
-- 10.20.32.0/20  Privata subnät
-- 10.20.64.0/20  Reserverat
-- 10.20.96.0/20  Isolerade subnät
-- 10.20.128.0/20 Reserverat
-- 10.20.160.0/20 Reserverat
-- 10.20.192.0/20 Reserverat
-- 10.20.224.0/20 Reserverat
-
-Och gällande de faktiska subnäten i AWS:
-
 Publikt subnät eu-north-1 AZ1: 10.20.0.0/24
-Publikt subnät eu-north-1 AZ2: 10.20.1.0/24
-Publikt subnät eu-north-1 AZ3: 10.20.2.0/24
+Publikt subnät eu-north-1 AZ2: 10.20.8.0/24
+Publikt subnät eu-north-1 AZ3: 10.20.16.0/24
 
 Privat subnät eu-north-1 AZ1: 10.20.32.0/24
-Privat subnät eu-north-1 AZ2: 10.20.33.0/24
-Privat subnät eu-north-1 AZ3: 10.20.34.0/24
+Privat subnät eu-north-1 AZ2: 10.20.40.0/24
+Privat subnät eu-north-1 AZ3: 10.20.48.0/24
 
 Reserverat subnät eu-north-1 (Ledigt /24): 10.20.64.0/24
+
+Min numreringskonvention bygger på att gruppera ihop samma typer och samma AZ bredvid varandra: t.ex. fördimensionerat att 10.20.0.0/24, 10.20.1.0/24, 10.20.2.0/24 osv. är till för publika subnät i AZ1 (rum att växa), och att en person som är familjär med konventionen mer eller mindre ska kunna räkna ut vilken typ och AZ ett subnät är tänkt för, bara baserat på adressen.
 
 ## Ledigt /24
 
