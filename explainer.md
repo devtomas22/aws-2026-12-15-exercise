@@ -30,7 +30,14 @@ Min numreringskonvention bygger på att gruppera ihop samma typer och samma AZ b
 
 Var läggs databasen för orderinformationen?
 
-Jag v'ljer att k;ra Euroroa Serverless 
+Precis som i föregående dag väljer jag att lägga detta i de privata subnäten.
+
+Jag väljer att köra Aurora Serverless i ett privat subnät.
+
+Enligt vad jag kollat upp körs den med en writer (ledare) och en reader (följare). Failover fungerar så att en reader-instans kan bli en writer-instans om en annan instans går ner.
+
+Placering i separata AZ:er är med hänsyn till tolerans (failover).
+
+Placering i ett privat subnät är med hänsyn till nätverkssegmentering, d.v.s. att databasen inte behöver tillgång till internet eller vara åtkomlig direkt från det.
 
 ## Kvarstående risk
-
