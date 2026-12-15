@@ -24,12 +24,10 @@
   <text x="450" y="180" text-anchor="middle" fill="#2b6cb0">0.0.0.0/0 → igw</text>
   <line x1="450" y1="118" x2="450" y2="150" stroke="#4a5568" marker-end="url(#arr)"/>
 
-  <!-- NAT gateway -->
-  <rect x="60" y="152" width="180" height="32" rx="6" fill="#ebf8ff" stroke="#2b6cb0"/>
-  <text x="150" y="166" text-anchor="middle" fill="#1a202c">NATGateway + EIP</text>
-  <text x="150" y="180" text-anchor="middle" fill="#2b6cb0">sandbox-natgw · in public-a</text>
-  <line x1="240" y1="168" x2="376" y2="168" stroke="#2b6cb0" marker-end="url(#arrb)"/>
-  <text x="252" y="160" fill="#2b6cb0" font-size="12">egress</text>
+  <!-- privata subnät: isolerade (ingen NAT) -->
+  <rect x="60" y="152" width="230" height="32" rx="6" fill="#fffbeb" stroke="#b7791f" stroke-dasharray="4 3"/>
+  <text x="175" y="166" text-anchor="middle" fill="#1a202c">privata subnät: ingen NAT</text>
+  <text x="175" y="180" text-anchor="middle" fill="#b7791f">endast app-åtkomst via SG (DbPort)</text>
 
   <!-- VPC frame -->
   <rect x="50" y="230" width="800" height="290" rx="10" fill="none" stroke="#4a5568" stroke-dasharray="6 4"/>
@@ -72,32 +70,28 @@
     <text x="185" y="434" text-anchor="middle" fill="#1a202c">sandbox-subnet-private-a</text>
     <text x="185" y="449" text-anchor="middle" fill="#b7791f">10.20.32.0/24 · eu-north-1a</text>
     <text x="185" y="464" text-anchor="middle" fill="#718096">sandbox-rtb-private-a</text>
-    <text x="185" y="474" text-anchor="middle" fill="#718096" font-size="11">0.0.0.0/0 → natgw (egress only)</text>
+    <text x="185" y="474" text-anchor="middle" fill="#718096" font-size="11">ingen utrutt — VPC-lokal trafik endast</text>
 
     <rect x="355" y="415" width="190" height="62" rx="6" fill="#fffbeb" stroke="#b7791f"/>
     <text x="450" y="434" text-anchor="middle" fill="#1a202c">sandbox-subnet-private-b</text>
     <text x="450" y="449" text-anchor="middle" fill="#b7791f">10.20.40.0/24 · eu-north-1b</text>
     <text x="450" y="464" text-anchor="middle" fill="#718096">sandbox-rtb-private-b</text>
-    <text x="450" y="474" text-anchor="middle" fill="#718096" font-size="11">0.0.0.0/0 → natgw (egress only)</text>
+    <text x="450" y="474" text-anchor="middle" fill="#718096" font-size="11">ingen utrutt — VPC-lokal trafik endast</text>
 
     <rect x="620" y="415" width="190" height="62" rx="6" fill="#fffbeb" stroke="#b7791f"/>
     <text x="715" y="434" text-anchor="middle" fill="#1a202c">sandbox-subnet-private-c</text>
     <text x="715" y="449" text-anchor="middle" fill="#b7791f">10.20.48.0/24 · eu-north-1c</text>
     <text x="715" y="464" text-anchor="middle" fill="#718096">sandbox-rtb-private-c</text>
-    <text x="715" y="474" text-anchor="middle" fill="#718096" font-size="11">0.0.0.0/0 → natgw (egress only)</text>
+    <text x="715" y="474" text-anchor="middle" fill="#718096" font-size="11">ingen utrutt — VPC-lokal trafik endast</text>
 
-    <!-- private egress: corridor under the ASG banner, then up the left margin to the NAT -->
-    <line x1="185" y1="413" x2="185" y2="400" stroke="#2b6cb0" stroke-dasharray="4 3"/>
-    <line x1="450" y1="413" x2="450" y2="400" stroke="#2b6cb0" stroke-dasharray="4 3"/>
-    <line x1="715" y1="413" x2="715" y2="400" stroke="#2b6cb0" stroke-dasharray="4 3"/>
-    <line x1="185" y1="400" x2="715" y2="400" stroke="#2b6cb0" stroke-dasharray="4 3"/>
-    <polyline points="450,400 85,400 85,168 58,168" fill="none" stroke="#2b6cb0" stroke-dasharray="4 3" marker-end="url(#arrb)"/>
-    <text x="300" y="392" fill="#2b6cb0" font-size="12">private egress via NAT (no inbound)</text>
+    <!-- app → Aurora: the only private-subnet path, SG-scoped -->
+    <polyline points="185,360 185,372 75,372 75,504 88,504" fill="none" stroke="#805ad5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+    <text x="108" y="386" fill="#805ad5" font-size="12">app-instanser → Aurora via SG (DbPort)</text>
   </g>
 
   <!-- Aurora cluster -->
-  <rect x="150" y="492" width="600" height="24" rx="6" fill="#f3e8ff" stroke="#805ad5"/>
-  <text x="450" y="508" text-anchor="middle" fill="#2c5282">Aurora Serverless v2 (private subnets): writer eu-north-1a · reader eu-north-1b · reader-c optional · ACU 0.5–16</text>
+  <rect x="90" y="492" width="720" height="24" rx="6" fill="#f3e8ff" stroke="#805ad5"/>
+  <text x="450" y="508" text-anchor="middle" fill="#2c5282">Aurora Serverless v2: writer AZ-a · reader AZ-b · reader-c valfri · ACU 0.5–16 · SG-scoped åtkomst från ASG</text>
 
   <!-- SG note -->
   <rect x="640" y="88" width="210" height="44" rx="6" fill="#fff5f5" stroke="#c53030"/>

@@ -17,10 +17,11 @@ three AZs — six subnets in the SAME VPC:
 - Numbering convention (explainer.md): same type + same AZ sit next to each other —
   AZ1 public space 10.20.0–7, AZ1 private 10.20.32–39, AZ2 public 10.20.8–15, etc.
 - Internet gateway `sandbox-igw` + `sandbox-rtb-public` (0.0.0.0/0), associated to the three public subnets
-- Egress for the private subnets: ONE NAT gateway `sandbox-natgw` in `subnet-public-a`
-  (elastic IP included), with private route tables `sandbox-rtb-private-{a,b,c}`
-  (0.0.0.0/0 → NAT). `AddNatGateway=false` strips the NAT + routes, leaving the
-  private subnets fully isolated (local traffic only).
+- Private subnets: deliberately NO internet access (no NAT gateway exists) — the
+  private route tables `sandbox-rtb-private-{a,b,c}` carry no routes at all, so
+  only VPC-local traffic flows. Aurora is reachable ONLY from the app instances'
+  security group on `DbPort`; routing blocks everything else. (Aurora Serverless
+  needs no egress; if S3 integrations etc. are ever required, add a NAT then.)
 - `sandbox-sg`: SSH (22) ingress from `SshCidr` (default 0.0.0.0/0 — narrow it)
 - `sandbox-asg`: EC2 Auto Scaling group on the PUBLIC subnets, LaunchTemplate with
   AL2023 (AMI resolved live via SSM
@@ -63,7 +64,7 @@ Override params:
 
 SSH: create/keep a key pair first — `aws --profile sandbox ec2 create-key-pair --key-name sandbox-key --query 'KeyMaterial' --output text > ~/sandbox-key.pem && chmod 400 ~/sandbox-key.pem` — and pass `KeyName=sandbox-key`; leaving it empty launches instances with no SSH key.
 
-Cost note: `AsgDesired=2` runs 2 real EC2 instances (free tier covers one), the NAT gateway and its elastic IP bill hourly when deployed, and the Aurora Serverless v2 cluster bills per ACU-second plus DB instance-hours; `delete-stack` removes instances, NAT, EIP and the whole DB cluster together with the rest.
+Cost note: `AsgDesired=2` runs 2 real EC2 instances (free tier covers one) and the Aurora Serverless v2 cluster bills per ACU-second plus DB instance-hours; `delete-stack` removes instances and the whole DB cluster together with the rest.
 
 Failover / scale-up levers:
 - EC2: raise `AsgDesired`/`AsgMax` — the third AZ (c) is the overflow tier of the ASG zone list.

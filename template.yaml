@@ -4,8 +4,9 @@ Description: >-
   three AZs (eu-north-1a/b/c) per the subnet-numbering convention in
   explainer.md — public 10.20.0/8/16.0/24, private 10.20.32/40/48.0/24, plus
   the reserved "ledigt /24" 10.20.64.0/24 (created, isolated: no route table).
-  IGW + public routes, single NAT gateway for egress from the private subnets,
-  SSH security group, and an EC2 Auto Scaling group on the public subnets
+  IGW + public routes; the private subnets deliberately get NO internet route
+  (no NAT — Aurora needs no egress), access to the cluster is from the app
+  instances via the SG only. SSH security group, and an EC2 Auto Scaling group on the public subnets
   starting with 2 instances (third AZ = overflow, max 3).
   Aurora Serverless v2 cluster on the private subnets: writer + one reader
   (AZ-c reader optional). Region target eu-north-1 — standalone exercise
@@ -15,7 +16,7 @@ Parameters:
   NamePrefix:
     Type: String
     Default: sandbox
-    Description: Name tag prefix -> ${NamePrefix}-vpc/-subnet-(public|private)-{a,b,c}/-igw/-rtb-*/-natgw/-sg/-asg/-ec2
+    Description: Name tag prefix -> ${NamePrefix}-vpc/-subnet-(public|private|reserved)/-igw/-rtb-*/-sg/-asg/-ec2
   VpcCidr:
     Type: String
     Default: 10.20.0.0/16
@@ -74,11 +75,6 @@ Parameters:
     Default: 10.20.64.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
     Description: Reserverat/ledigt /24 enligt explainer.md (skapad men utan routing, dvs isolerad)
-  AddNatGateway:
-    Type: String
-    Default: 'true'
-    AllowedValues: ['true', 'false']
-    Description: 'true = one NAT gateway in the first public subnet for private-subnet egress (billable when deployed)'
   SshCidr:
     Type: String
     Default: 0.0.0.0/0
@@ -108,7 +104,6 @@ Parameters:
 
 Conditions:
   HasKeyName: !Not [!Equals [!Ref KeyName, '']]
-  HasNatGateway: !Equals [!Ref AddNatGateway, 'true']
   AuroraReaderC: !Equals [!Ref AddAuroraReaderC, 'true']
 
 Resources:
@@ -248,30 +243,10 @@ Resources:
       SubnetId: !Ref SubnetPublicC
       RouteTableId: !Ref PublicRouteTable
 
-  ############## private-path egress: one NAT gateway in public AZ-a ##############
-  NatElasticIp:
-    Type: AWS::EC2::EIP
-    Condition: HasNatGateway
-    DependsOn: VpcGatewayAttachment
-    Properties:
-      Domain: vpc
-      Tags:
-        - Key: Name
-          Value: !Sub '${NamePrefix}-natgw-eip'
-
-  NatGateway:
-    Type: AWS::EC2::NatGateway
-    Condition: HasNatGateway
-    DependsOn:
-      - VpcGatewayAttachment
-      - NatElasticIp
-    Properties:
-      SubnetId: !Ref SubnetPublicA
-      AllocationId: !GetAtt NatElasticIp.AllocationId
-      Tags:
-        - Key: Name
-          Value: !Sub '${NamePrefix}-natgw'
-
+  ############## privata subnät: MEDVETET ingen NAT/internetrutt ##############
+  # Aurora Serverless behöver ingen egress; klustret nås inifrån VPC:et
+  # (SG-scoped från app-instanserna). Ruttabellerna nedan får därför inga
+  # routes — endast VPC-lokal trafik.
   PrivateRouteTableA:
     Type: AWS::EC2::RouteTable
     Properties:
@@ -295,33 +270,6 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub '${NamePrefix}-rtb-private-c'
-
-  PrivateRouteA:
-    Type: AWS::EC2::Route
-    Condition: HasNatGateway
-    DependsOn: NatGateway
-    Properties:
-      RouteTableId: !Ref PrivateRouteTableA
-      DestinationCidrBlock: 0.0.0.0/0
-      NatGatewayId: !Ref NatGateway
-
-  PrivateRouteB:
-    Type: AWS::EC2::Route
-    Condition: HasNatGateway
-    DependsOn: NatGateway
-    Properties:
-      RouteTableId: !Ref PrivateRouteTableB
-      DestinationCidrBlock: 0.0.0.0/0
-      NatGatewayId: !Ref NatGateway
-
-  PrivateRouteC:
-    Type: AWS::EC2::Route
-    Condition: HasNatGateway
-    DependsOn: NatGateway
-    Properties:
-      RouteTableId: !Ref PrivateRouteTableC
-      DestinationCidrBlock: 0.0.0.0/0
-      NatGatewayId: !Ref NatGateway
 
   SubnetPrivateARouteAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
@@ -488,11 +436,6 @@ Outputs:
   PrivateRouteTableIds:
     Description: The three private route tables, comma-separated in a/b/c order
     Value: !Join [',', [!Ref PrivateRouteTableA, !Ref PrivateRouteTableB, !Ref PrivateRouteTableC]]
-  NatGatewayId:
-    Description: Empty when AddNatGateway=false
-    Value: !If [HasNatGateway, !Ref NatGateway, '']
-  ElasticIpAllocationId:
-    Value: !If [HasNatGateway, !GetAtt NatElasticIp.AllocationId, '']
   DbClusterEndpoint:
     Description: Writer endpoint (Aurora Serverless v2)
     Value: !GetAtt DbCluster.Endpoint.Address
