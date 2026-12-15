@@ -5,7 +5,7 @@
     </marker>
   </defs>
   <rect width="900" height="540" fill="#ffffff"/>
-  <text x="450" y="24" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a202c">aws-2026-12-15-exercise — CloudFormation stack (sandbox profile, us-east-1)</text>
+  <text x="450" y="24" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a202c">aws-2026-12-15-exercise — CloudFormation stack (eu-north-1)</text>
 
   <!-- internet -->
   <ellipse cx="450" cy="55" rx="55" ry="18" fill="#edf2f7" stroke="#4a5568"/>
@@ -35,17 +35,17 @@
   <g>
     <rect x="90"  y="285" width="190" height="60" rx="6" fill="#f0fff4" stroke="#2f855a"/>
     <text x="185" y="305" text-anchor="middle" fill="#1a202c">sandbox-subnet-a</text>
-    <text x="185" y="320" text-anchor="middle" fill="#2f855a">10.0.1.0/24 · us-east-1a</text>
+    <text x="185" y="320" text-anchor="middle" fill="#2f855a">10.0.1.0/24 · eu-north-1a</text>
     <text x="185" y="336" text-anchor="middle" fill="#4a5568">public, MapPublicIpOnLaunch</text>
 
     <rect x="355" y="285" width="190" height="60" rx="6" fill="#f0fff4" stroke="#2f855a"/>
     <text x="450" y="305" text-anchor="middle" fill="#1a202c">sandbox-subnet-b</text>
-    <text x="450" y="320" text-anchor="middle" fill="#2f855a">10.0.2.0/24 · us-east-1b</text>
+    <text x="450" y="320" text-anchor="middle" fill="#2f855a">10.0.2.0/24 · eu-north-1b</text>
     <text x="450" y="336" text-anchor="middle" fill="#4a5568">public, MapPublicIpOnLaunch</text>
 
     <rect x="620" y="285" width="190" height="60" rx="6" fill="#f0fff4" stroke="#2f855a"/>
     <text x="715" y="305" text-anchor="middle" fill="#1a202c">sandbox-subnet-c</text>
-    <text x="715" y="320" text-anchor="middle" fill="#2f855a">10.0.3.0/24 · us-east-1c</text>
+    <text x="715" y="320" text-anchor="middle" fill="#2f855a">10.0.3.0/24 · eu-north-1c</text>
     <text x="715" y="336" text-anchor="middle" fill="#4a5568">public, MapPublicIpOnLaunch</text>
 
     <line x1="410" y1="209" x2="185" y2="283" stroke="#4a5568" marker-end="url(#arr)"/>

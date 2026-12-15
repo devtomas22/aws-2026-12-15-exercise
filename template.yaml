@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  1215 (2026-12-15) lab: sandbox VPC with subnets in three AZs (us-east-1a/b/c),
+  1215 (2026-12-15) lab: sandbox VPC with subnets in three AZs (eu-north-1a/b/c),
   internet gateway + public route table, SSH security group, and an EC2
   Auto Scaling group spanning the three subnets (one instance per AZ at
-  defaults). Region from the sandbox profile (us-east-1).
+  defaults). Region target eu-north-1 — standalone exercise artifact,
+  deliberately not bound to the sandbox account's us-east-1-only SCP.
 
 Parameters:
   NamePrefix:
@@ -16,7 +17,7 @@ Parameters:
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   ZoneBase:
     Type: String
-    Default: us-east-1
+    Default: eu-north-1
     Description: Region part of the AZ names; subnets land in ${ZoneBase}a/b/c
   SubnetCidr1:
     Type: String
