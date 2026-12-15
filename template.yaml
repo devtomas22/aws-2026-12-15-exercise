@@ -1,10 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   1215 (2026-12-15) lab: VPC 10.20.0.0/16 with public AND private subnets in
-  three AZs (eu-north-1a/b/c) — 3 public (10.20.0/1/2.0/24) + 3 private
-  (10.20.32/33/34.0/24), IGW + public routes, single NAT gateway for egress
-  from the private subnets, SSH security group, and an EC2 Auto Scaling group
-  on the public subnets starting with 2 instances (third AZ = overflow, max 3).
+  three AZs (eu-north-1a/b/c) per the subnet-numbering convention in
+  explainer.md — public 10.20.0/8/16.0/24, private 10.20.32/40/48.0/24, plus
+  the reserved "ledigt /24" 10.20.64.0/24 (created, isolated: no route table).
+  IGW + public routes, single NAT gateway for egress from the private subnets,
+  SSH security group, and an EC2 Auto Scaling group on the public subnets
+  starting with 2 instances (third AZ = overflow, max 3).
   Aurora Serverless v2 cluster on the private subnets: writer + one reader
   (AZ-c reader optional). Region target eu-north-1 — standalone exercise
   artifact, deliberately not bound to the sandbox account's us-east-1-only SCP.
@@ -28,11 +30,11 @@ Parameters:
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   PublicSubnetCidr2:
     Type: String
-    Default: 10.20.1.0/24
+    Default: 10.20.8.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   PublicSubnetCidr3:
     Type: String
-    Default: 10.20.2.0/24
+    Default: 10.20.16.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   PrivateSubnetCidr1:
     Type: String
@@ -40,11 +42,11 @@ Parameters:
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   PrivateSubnetCidr2:
     Type: String
-    Default: 10.20.33.0/24
+    Default: 10.20.40.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   PrivateSubnetCidr3:
     Type: String
-    Default: 10.20.34.0/24
+    Default: 10.20.48.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
   DbEngine:
     Type: String
@@ -67,6 +69,11 @@ Parameters:
     Default: 'false'
     AllowedValues: ['true', 'false']
     Description: 'true = third reader in AZ-c (read headroom + failover target)'
+  ReservedSubnetCidr:
+    Type: String
+    Default: 10.20.64.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+    Description: Reserverat/ledigt /24 enligt explainer.md (skapad men utan routing, dvs isolerad)
   AddNatGateway:
     Type: String
     Default: 'true'
@@ -179,6 +186,19 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub '${NamePrefix}-subnet-private-c'
+
+  ############## reserverat / ledigt subnät (enligt explainer.md — ingen routing) ##############
+  SubnetReserved:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref ReservedSubnetCidr
+      AvailabilityZone: !Sub '${ZoneBase}a'
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-reserved'
+        - Key: Purpose
+          Value: reserverad-24-framtida-typ
 
   ############## internet path ##############
   InternetGateway:
@@ -458,6 +478,9 @@ Outputs:
   PrivateSubnetIds:
     Description: The three private subnets, comma-separated in a/b/c order
     Value: !Join [',', [!Ref SubnetPrivateA, !Ref SubnetPrivateB, !Ref SubnetPrivateC]]
+  ReservedSubnetId:
+    Description: Reserverat/ledigt /24 — skapat men avsiktligt orouterat
+    Value: !Ref SubnetReserved
   InternetGatewayId:
     Value: !Ref InternetGateway
   PublicRouteTableId:

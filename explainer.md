@@ -44,4 +44,4 @@ Placering i ett privat subnät är med hänsyn till nätverkssegmentering, d.v.s
 
 Den kvarstående risken är förmodligen att en hel region går ner samtidigt.
 
-Utöver det vore det förmodligen bättre att köra en genuin serverlös databas, en som inte har någon nedtid vid t.ex. failover.
+Utöver det vore det förmodligen bättre att köra en genuin serverless databas, en som inte har någon nedtid vid t.ex. failover.

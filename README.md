@@ -6,14 +6,16 @@ three AZs — six subnets in the SAME VPC:
 - VPC `sandbox-vpc` 10.20.0.0/16, DNS support + hostnames
 - Public (3 × /24), `MapPublicIpOnLaunch`:
   - `sandbox-subnet-public-a` 10.20.0.0/24 in eu-north-1a
-  - `sandbox-subnet-public-b` 10.20.1.0/24 in eu-north-1b
-  - `sandbox-subnet-public-c` 10.20.2.0/24 in eu-north-1c
+  - `sandbox-subnet-public-b` 10.20.8.0/24 in eu-north-1b
+  - `sandbox-subnet-public-c` 10.20.16.0/24 in eu-north-1c
 - Private (3 × /24), no direct internet:
   - `sandbox-subnet-private-a` 10.20.32.0/24 in eu-north-1a
-  - `sandbox-subnet-private-b` 10.20.33.0/24 in eu-north-1b
-  - `sandbox-subnet-private-c` 10.20.34.0/24 in eu-north-1c
-- CIDR scheme: public = 10.20.{0..2}.0/24, private = 10.20.{32..34}.0/24
-  (AZ 1/2/3 in reading order; the 32+ gap leaves room for future tiers)
+  - `sandbox-subnet-private-b` 10.20.40.0/24 in eu-north-1b
+  - `sandbox-subnet-private-c` 10.20.48.0/24 in eu-north-1c
+- `sandbox-subnet-reserved` 10.20.64.0/24 in eu-north-1a — the "ledigt /24": created
+  but deliberately unrouted (no route table ⇒ isolated, local traffic only)
+- Numbering convention (explainer.md): same type + same AZ sit next to each other —
+  AZ1 public space 10.20.0–7, AZ1 private 10.20.32–39, AZ2 public 10.20.8–15, etc.
 - Internet gateway `sandbox-igw` + `sandbox-rtb-public` (0.0.0.0/0), associated to the three public subnets
 - Egress for the private subnets: ONE NAT gateway `sandbox-natgw` in `subnet-public-a`
   (elastic IP included), with private route tables `sandbox-rtb-private-{a,b,c}`
