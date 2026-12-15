@@ -4,9 +4,10 @@ Description: >-
   three AZs (eu-north-1a/b/c) — 3 public (10.20.0/1/2.0/24) + 3 private
   (10.20.32/33/34.0/24), IGW + public routes, single NAT gateway for egress
   from the private subnets, SSH security group, and an EC2 Auto Scaling group
-  on the public subnets (one instance per AZ at defaults). Region target
-  eu-north-1 — standalone exercise artifact, deliberately not bound to the
-  sandbox account's us-east-1-only SCP.
+  on the public subnets starting with 2 instances (third AZ = overflow, max 3).
+  Aurora Serverless v2 cluster on the private subnets: writer + one reader
+  (AZ-c reader optional). Region target eu-north-1 — standalone exercise
+  artifact, deliberately not bound to the sandbox account's us-east-1-only SCP.
 
 Parameters:
   NamePrefix:
@@ -45,6 +46,27 @@ Parameters:
     Type: String
     Default: 10.20.34.0/24
     AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  DbEngine:
+    Type: String
+    Default: aurora-postgresql
+    AllowedValues: [aurora-postgresql, aurora-mysql]
+  DbPort:
+    Type: String
+    Default: '5432'
+    Description: 5432 for aurora-postgresql, 3306 for aurora-mysql (must match DbEngine)
+  DbAcuMin:
+    Type: String
+    Default: '0.5'
+    Description: Aurora Serverless v2 floor, ACUs per instance
+  DbAcuMax:
+    Type: String
+    Default: '16'
+    Description: Aurora Serverless v2 ceiling, ACUs per instance
+  AddAuroraReaderC:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: 'true = third reader in AZ-c (read headroom + failover target)'
   AddNatGateway:
     Type: String
     Default: 'true'
@@ -68,11 +90,11 @@ Parameters:
     Default: t3.micro
   AsgMin:
     Type: String
-    Default: '1'
+    Default: '2'
   AsgDesired:
     Type: String
-    Default: '3'
-    Description: 3 = one instance per AZ (real EC2 charges; the free tier covers one)
+    Default: '2'
+    Description: Start with 2 instances (AZ a + b); the third AZ is overflow via AsgMax
   AsgMax:
     Type: String
     Default: '3'
@@ -80,6 +102,7 @@ Parameters:
 Conditions:
   HasKeyName: !Not [!Equals [!Ref KeyName, '']]
   HasNatGateway: !Equals [!Ref AddNatGateway, 'true']
+  AuroraReaderC: !Equals [!Ref AddAuroraReaderC, 'true']
 
 Resources:
   Vpc:
@@ -298,6 +321,76 @@ Resources:
       SubnetId: !Ref SubnetPrivateC
       RouteTableId: !Ref PrivateRouteTableC
 
+  ############## Aurora Serverless v2 (private subnets) ##############
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub '${NamePrefix}-dbcgroup'
+      DBSubnetGroupDescription: !Sub '${NamePrefix} private subnet group for Aurora'
+      SubnetIds:
+        - !Ref SubnetPrivateA
+        - !Ref SubnetPrivateB
+        - !Ref SubnetPrivateC
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix}: DB access from ASG instances'
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-dbsg'
+
+  DbIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DbSecurityGroup
+      SourceSecurityGroupId: !Ref SshSecurityGroup
+      IpProtocol: tcp
+      FromPort: !Ref DbPort
+      ToPort: !Ref DbPort
+
+  DbCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !Ref DbEngine
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VpcSecurityGroupIds:
+        - !GetAtt DbSecurityGroup.GroupId
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: !Ref DbAcuMin
+        MaxCapacity: !Ref DbAcuMax
+      ManageMasterUserPassword: true
+      StorageEncrypted: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-aurora'
+
+  DbWriterAzA:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: !Ref DbEngine
+      DBInstanceClass: db.serverless
+      DBClusterIdentifier: !Ref DbCluster
+      AvailabilityZone: !Sub '${ZoneBase}a'
+
+  DbReaderAzB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: !Ref DbEngine
+      DBInstanceClass: db.serverless
+      DBClusterIdentifier: !Ref DbCluster
+      AvailabilityZone: !Sub '${ZoneBase}b'
+
+  DbReaderAzC:
+    Condition: AuroraReaderC
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: !Ref DbEngine
+      DBInstanceClass: db.serverless
+      DBClusterIdentifier: !Ref DbCluster
+      AvailabilityZone: !Sub '${ZoneBase}c'
+
   ############## security + compute (public subnets) ##############
   SshSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -377,6 +470,12 @@ Outputs:
     Value: !If [HasNatGateway, !Ref NatGateway, '']
   ElasticIpAllocationId:
     Value: !If [HasNatGateway, !GetAtt NatElasticIp.AllocationId, '']
+  DbClusterEndpoint:
+    Description: Writer endpoint (Aurora Serverless v2)
+    Value: !GetAtt DbCluster.Endpoint.Address
+  DbClusterReaderEndpoint:
+    Description: Reader endpoint (load-balanced over the readers)
+    Value: !GetAtt DbCluster.ReadEndpoint.Address
   SshSecurityGroupId:
     Value: !Ref SshSecurityGroup
   LaunchTemplateId:

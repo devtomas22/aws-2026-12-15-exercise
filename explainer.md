@@ -30,6 +30,7 @@ Min numreringskonvention bygger på att gruppera ihop samma typer och samma AZ b
 
 Var läggs databasen för orderinformationen?
 
-Precis som i föregående dag väljer jag att lägga detta i de privata subnäten.
+Jag v'ljer att k;ra Euroroa Serverless 
 
 ## Kvarstående risk
+

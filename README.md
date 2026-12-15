@@ -23,10 +23,17 @@ three AZs — six subnets in the SAME VPC:
 - `sandbox-asg`: EC2 Auto Scaling group on the PUBLIC subnets, LaunchTemplate with
   AL2023 (AMI resolved live via SSM
   `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64`),
-  t3.micro, ImDSv2 required; Min 1 / Desired 3 / Max 3 = one instance per AZ
+  t3.micro, ImDSv2 required; Min 2 / Desired 2 (AZ a + b) / Max 3 — the third
+  AZ absorbs scale-out and AZ failure
+- `sandbox-aurora`: Aurora Serverless v2 on the PRIVATE subnets — writer in
+  eu-north-1a + reader in eu-north-1b, ACUs 0.5–16 per instance, master password
+  auto-managed via Secrets Manager (`ManageMasterUserPassword`), reachable only
+  from the ASG SG on `DbPort` (5432 pg / 3306 mysql). AZ-c reader for extra read
+  headroom + as the natural failover tier: `AddAuroraReaderC=true`
 - Outputs: `VpcId`, `PublicSubnetIds`, `PrivateSubnetIds`, `InternetGatewayId`,
   `PublicRouteTableId`, `PrivateRouteTableIds`, `NatGatewayId`,
-  `ElasticIpAllocationId`, `SshSecurityGroupId`, `LaunchTemplateId`, `AsgName`
+  `ElasticIpAllocationId`, `DbClusterEndpoint`, `DbClusterReaderEndpoint`,
+  `SshSecurityGroupId`, `LaunchTemplateId`, `AsgName`
 
 Region target: eu-north-1 (the `ZoneBase` parameter defaults to `eu-north-1`). This repo is a standalone exercise artifact — it is not bound to the sandbox account (whose SCP limits it to us-east-1) and nothing here has been deployed to AWS.
 
@@ -54,7 +61,13 @@ Override params:
 
 SSH: create/keep a key pair first — `aws --profile sandbox ec2 create-key-pair --key-name sandbox-key --query 'KeyMaterial' --output text > ~/sandbox-key.pem && chmod 400 ~/sandbox-key.pem` — and pass `KeyName=sandbox-key`; leaving it empty launches instances with no SSH key.
 
-Cost note: `AsgDesired=3` runs 3 real EC2 instances continuously (free tier covers one), plus the NAT gateway and its elastic IP bill hourly when deployed; `delete-stack` removes instances, NAT and EIP together with the rest.
+Cost note: `AsgDesired=2` runs 2 real EC2 instances (free tier covers one), the NAT gateway and its elastic IP bill hourly when deployed, and the Aurora Serverless v2 cluster bills per ACU-second plus DB instance-hours; `delete-stack` removes instances, NAT, EIP and the whole DB cluster together with the rest.
+
+Failover / scale-up levers:
+- EC2: raise `AsgDesired`/`AsgMax` — the third AZ (c) is the overflow tier of the ASG zone list.
+- Aurora: flip `AddAuroraReaderC=true` to add the AZ-c reader (extra read headroom
+  and the natural failover target; CFN cannot inject an instance *during* a live
+  failover, so this parameter is the declarative lever).
 
 ## remove
 
