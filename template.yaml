@@ -1,0 +1,226 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  1215 (2026-12-15) lab: sandbox VPC with subnets in three AZs (us-east-1a/b/c),
+  internet gateway + public route table, SSH security group, and an EC2
+  Auto Scaling group spanning the three subnets (one instance per AZ at
+  defaults). Region from the sandbox profile (us-east-1).
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: sandbox
+    Description: Name tag prefix -> ${NamePrefix}-vpc/-subnet-{a,b,c}/-igw/-rtb/-sg/-asg/-ec2
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  ZoneBase:
+    Type: String
+    Default: us-east-1
+    Description: Region part of the AZ names; subnets land in ${ZoneBase}a/b/c
+  SubnetCidr1:
+    Type: String
+    Default: 10.0.1.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  SubnetCidr2:
+    Type: String
+    Default: 10.0.2.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  SubnetCidr3:
+    Type: String
+    Default: 10.0.3.0/24
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  SshCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Source range allowed to SSH to the ASG instances (narrow this in real use)
+    AllowedPattern: '^\d+\.\d+\.\d+\.\d+/\d+$'
+  KeyName:
+    Type: String
+    Default: ''
+    Description: Existing EC2 key pair name for SSH access; empty = no key on the instances
+  LatestAmiSsmPath:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Resolved at deploy time to the current AL2023 AMI in the target region
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  AsgMin:
+    Type: String
+    Default: '1'
+  AsgDesired:
+    Type: String
+    Default: '3'
+    Description: 3 = one instance per AZ (real EC2 charges; the free tier covers one)
+  AsgMax:
+    Type: String
+    Default: '3'
+
+Conditions:
+  HasKeyName: !Not [!Equals [!Ref KeyName, '']]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-vpc'
+
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref SubnetCidr1
+      AvailabilityZone: !Sub '${ZoneBase}a'
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-a'
+
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref SubnetCidr2
+      AvailabilityZone: !Sub '${ZoneBase}b'
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-b'
+
+  SubnetC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref SubnetCidr3
+      AvailabilityZone: !Sub '${ZoneBase}c'
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-subnet-c'
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-igw'
+
+  VpcGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-rtb'
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: VpcGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetARouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  SubnetBRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  SubnetCRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetC
+      RouteTableId: !Ref PublicRouteTable
+
+  SshSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix}: SSH ingress to ASG instances'
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-sg'
+
+  SshIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SshSecurityGroup
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshCidr
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub '${NamePrefix}-lt'
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiSsmPath
+        InstanceType: !Ref InstanceType
+        KeyName: !If [HasKeyName, !Ref KeyName, !Ref 'AWS::NoValue']
+        SecurityGroupIds:
+          - !Ref SshSecurityGroup
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - VpcGatewayAttachment
+      - PublicRoute
+    Properties:
+      AutoScalingGroupName: !Sub '${NamePrefix}-asg'
+      MinSize: !Ref AsgMin
+      MaxSize: !Ref AsgMax
+      DesiredCapacity: !Ref AsgDesired
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 300
+      VPCZoneIdentifier:
+        - !Ref SubnetA
+        - !Ref SubnetB
+        - !Ref SubnetC
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-ec2'
+          PropagateAtLaunch: true
+
+Outputs:
+  VpcId:
+    Description: The sandbox VPC (all three subnets live here)
+    Value: !Ref Vpc
+  SubnetIds:
+    Description: The three subnets, comma-separated in a/b/c order
+    Value: !Join [',', [!Ref SubnetA, !Ref SubnetB, !Ref SubnetC]]
+  InternetGatewayId:
+    Value: !Ref InternetGateway
+  RouteTableId:
+    Value: !Ref PublicRouteTable
+  SshSecurityGroupId:
+    Value: !Ref SshSecurityGroup
+  LaunchTemplateId:
+    Value: !Ref LaunchTemplate
+  AsgName:
+    Value: !Ref AutoScalingGroup
